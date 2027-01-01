@@ -1,5 +1,4 @@
 import * as elementResizeDetectorMaker from 'element-resize-detector';
-import * as shallowequal from 'shallowequal';
 import { once } from 'lodash';
 
 import { Size } from './types';
@@ -27,37 +26,47 @@ export function isWidthChanged(sizeA: Size | null, sizeB: Size | null): boolean 
   }
 }
 
-function compareDataset(
-  currentValue: any,
-  nextValue: any,
-  key?: string | number,
-) {
-  if (key !== undefined) {
-    return String(currentValue) === String(nextValue);
-  } else {
-    return undefined;
-  }
+interface ResizeAttribute {
+  original?: string;
+  value: string;
 }
+
+// Keep resize-owned attributes separate from data-* props supplied by the application.
+const resizeAttributes = new WeakMap<HTMLElement, Map<string, ResizeAttribute>>();
 
 export function updateElementDataAttributes(
   element: HTMLElement,
   dataset: DOMStringMap,
 ): void {
-  const currentDataset = element.dataset;
-  const nextDataset = { ...dataset };
+  const current = element.dataset;
+  const managed = resizeAttributes.get(element) || new Map<string, ResizeAttribute>();
 
-  if (!shallowequal(currentDataset, nextDataset, compareDataset)) {
-    Object.keys(currentDataset).forEach((key) => {
-      if (currentDataset[key] !== nextDataset[key]) {
-        currentDataset[key] = nextDataset[key];
+  managed.forEach(({ original, value }, key) => {
+    if (current[key] !== value) {
+      // Another writer has taken over this attribute.
+      managed.delete(key);
+    } else if (dataset[key] === undefined) {
+      if (original === undefined) {
+        delete current[key];
+      } else {
+        current[key] = original;
       }
-      delete nextDataset[key];
-    });
+      managed.delete(key);
+    }
+  });
 
-    Object.keys(nextDataset).forEach((key) => {
-      currentDataset[key] = nextDataset[key];
-    });
-  }
+  Object.keys(dataset).forEach((key) => {
+    const next = dataset[key];
+    if (next !== undefined && current[key] !== String(next)) {
+      const previous = managed.get(key);
+      const original = previous ? previous.original : current[key];
+      const value = String(next);
+      managed.set(key, { original, value });
+      current[key] = value;
+    }
+  });
+
+  resizeAttributes.set(element, managed);
 }
 
 export const getResizeDetector = once(() => elementResizeDetectorMaker({ strategy: 'scroll' }));

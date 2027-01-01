@@ -9,5 +9,11 @@ export function renderWithSize<T, P extends T = T>(
 ) {
   const MemoRender = React.memo(renderFunction as React.FunctionComponent<P>);
 
-  return (props: Pick<P, Exclude<keyof P, keyof T>>) => <MemoRender {...props} {...useResizeContext(reducer)} />
+  return (props: Pick<P, Exclude<keyof P, keyof T>>) => {
+    const mergedProps = {
+      ...props,
+      ...useResizeContext(reducer),
+    } as React.Attributes & React.ComponentProps<typeof MemoRender>;
+    return <MemoRender {...mergedProps} />;
+  };
 }
