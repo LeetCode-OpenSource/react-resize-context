@@ -1,6 +1,7 @@
 /node_modules
 /.idea
 /src
+/test
 tsconfig.json
 tslint.json
 yarn.lock
